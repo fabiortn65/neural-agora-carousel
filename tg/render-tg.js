@@ -67,11 +67,97 @@ function normalizeScript(p) {
   };
 }
 
-function synthesize(items, dir) {
+// --- Voce ------------------------------------------------------------------
+// 1) Gemini TTS, voce "Sulafat": la stessa degli audio degli articoli del blog
+//    (scenario Make "Audio articoli blog"). Serve il secret GEMINI_API_KEY.
+//    Una chiamata per blocco (saluto+titoli, ogni servizio, approfondimento,
+//    saluti); i tempi delle singole frasi sono stimati in proporzione al testo.
+// 2) Ripiego gratuito e offline: Piper (voce "Paola"), una clip per frase.
+const GEMINI_KEY = process.env.GEMINI_API_KEY || "";
+const TTS_MODEL = process.env.TG_TTS_MODEL || "gemini-3.8-flash-tts";
+const TTS_VOICE = process.env.TG_TTS_VOICE || "Sulafat";
+const TTS_NOTES = `# AUDIO PROFILE: ${TTS_VOICE}, conduttrice del telegiornale serale italiano
+## THE SCENE: lo studio del TG Agorà; legge le notizie del giorno guardando in camera
+### DIRECTOR'S NOTES
+Stile: voce calda, sicura e autorevole da conduttrice TV, sorridente nei saluti, enfasi sulle parole chiave.
+Ritmo: scandito e professionale, brevi pause tra una frase e l'altra, mai frettoloso.
+Leggi ad alta voce SOLO il testo che segue l'intestazione TRANSCRIPT, parola per parola, senza leggere queste note.
+#### TRANSCRIPT
+`;
+
+function piperVoice(segments, dir) {
+  const items = segments.flatMap((sg) => sg.lines.map((ln) => ({ id: ln.id, text: ln.text })));
   const out = execFileSync("python3", [path.join(__dirname, "tts.py"), VOICE_MODEL, dir], {
     input: JSON.stringify(items), maxBuffer: 10 * 1024 * 1024,
   });
-  return JSON.parse(out.toString());
+  const durs = JSON.parse(out.toString());
+  const voice = { name: "piper", gap: LINE_GAP, lineDur: {}, files: {} };
+  items.forEach((it) => { voice.lineDur[it.id] = durs[it.id]; voice.files[it.id] = path.join(dir, `${it.id}.wav`); });
+  return voice;
+}
+
+async function geminiSegment(text, outWav) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODEL}:generateContent`;
+  const body = {
+    contents: [{ parts: [{ text: TTS_NOTES + text }] }],
+    generationConfig: {
+      responseModalities: ["AUDIO"],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: TTS_VOICE } } },
+    },
+  };
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const part = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
+      if (!part) throw new Error("Gemini TTS: risposta senza audio");
+      const rate = /rate=(\d+)/.exec(part.inlineData.mimeType || "")?.[1] || "24000";
+      const pcm = outWav.replace(/\.wav$/, ".pcm");
+      fs.writeFileSync(pcm, Buffer.from(part.inlineData.data, "base64"));
+      execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "s16le", "-ar", rate, "-ac", "1", "-i", pcm, outWav]);
+      return parseFloat(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", outWav]).toString());
+    }
+    const msg = await res.text();
+    if (res.status !== 429 && res.status < 500) throw new Error(`Gemini TTS ${res.status}: ${msg.slice(0, 300)}`);
+    const wait = 20 * attempt;
+    console.warn(`Gemini TTS ${res.status}, nuovo tentativo tra ${wait}s...`);
+    await new Promise((r) => setTimeout(r, wait * 1000));
+  }
+  throw new Error("Gemini TTS: troppi tentativi falliti");
+}
+
+async function geminiVoice(segments, dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const voice = { name: "gemini", gap: 0, lineDur: {}, files: {} };
+  for (const sg of segments) {
+    const file = path.join(dir, `${sg.key}.wav`);
+    const total = await geminiSegment(sg.lines.map((l) => l.text).join("\n\n"), file);
+    // Tempi delle frasi in proporzione alla lunghezza (piu' una piccola quota
+    // fissa per la pausa che la voce fa tra una frase e l'altra).
+    const weights = sg.lines.map((l) => l.text.length + 18);
+    const sum = weights.reduce((a, b) => a + b, 0);
+    sg.lines.forEach((l, i) => { voice.lineDur[l.id] = (weights[i] / sum) * total; });
+    voice.files[sg.lines[0].id] = file;
+  }
+  return voice;
+}
+
+async function synthesize(segments, dir) {
+  if (GEMINI_KEY) {
+    try {
+      const v = await geminiVoice(segments, dir);
+      console.log(`Voce: Gemini TTS (${TTS_VOICE})`);
+      return v;
+    } catch (e) {
+      console.warn("Gemini TTS non disponibile, uso Piper:", e.message);
+    }
+  }
+  console.log("Voce: Piper (offline)");
+  return piperVoice(segments, dir);
 }
 
 // Spezza una frase lunga in sottotitoli da ~2 righe, con tempi
@@ -106,7 +192,7 @@ function captionChunks(text, start, dur, maxLen = 78) {
   });
 }
 
-function buildTimeline(script, dur) {
+function buildTimeline(script, voice) {
   const scenes = [];
   const captions = [];
   const audio = []; // { id, start }
@@ -120,13 +206,13 @@ function buildTimeline(script, dur) {
     let cur = from;
     const starts = [];
     lines.forEach((ln) => {
-      const d = dur[ln.id];
-      audio.push({ id: ln.id, start: cur });
+      const d = voice.lineDur[ln.id];
+      if (voice.files[ln.id]) audio.push({ file: voice.files[ln.id], start: cur });
       starts.push(cur);
       if (!ln.nocaption) captions.push(...captionChunks(ln.text, cur, d));
-      cur += d + LINE_GAP;
+      cur += d + voice.gap;
     });
-    return { starts, end: cur - LINE_GAP };
+    return { starts, end: cur - voice.gap };
   };
 
   // 1. Conduttrice: saluto + titoli
@@ -178,10 +264,10 @@ function buildTimeline(script, dur) {
   return { scenes, captions, audio, total: +t.toFixed(3), overlayFrom: SIGLA - 0.1, overlayUntil };
 }
 
-function buildAudio(tl, wavDir, outPath, workDir) {
+function buildAudio(tl, outPath, workDir) {
   // Voce: ogni frase posizionata al suo istante esatto con adelay.
   const args = ["-y"];
-  tl.audio.forEach((a) => args.push("-i", path.join(wavDir, `${a.id}.wav`)));
+  tl.audio.forEach((a) => args.push("-i", a.file));
   const filters = tl.audio.map((a, i) => {
     const ms = Math.round(a.start * 1000);
     return `[${i}:a]aresample=44100,adelay=${ms}|${ms}[v${i}]`;
@@ -246,19 +332,17 @@ async function main() {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "tg-"));
   const wavDir = path.join(work, "wav");
 
-  // Tutte le frasi del copione, sintetizzate una per una.
-  const items = [];
-  script.intro.forEach((text, i) => items.push({ id: `intro-${i}`, text }));
-  script.stories.forEach((s, i) => {
-    items.push({ id: `head-${i}`, text: s.headline || s.title });
-    s.lines.forEach((text, j) => items.push({ id: `story-${i}-${j}`, text }));
-  });
-  (script.deep_dive?.lines || []).forEach((text, j) => items.push({ id: `deep-${j}`, text }));
-  script.closing.forEach((text, i) => items.push({ id: `close-${i}`, text }));
-  console.log(`Sintesi vocale di ${items.length} frasi...`);
-  const dur = synthesize(items, wavDir);
+  // Il copione diviso in blocchi di voce (gli stessi id usati dalla timeline).
+  const segments = [
+    { key: "intro", lines: [...script.intro.map((text, i) => ({ id: `intro-${i}`, text })),
+      ...script.stories.map((s, i) => ({ id: `head-${i}`, text: s.headline || s.title }))] },
+    ...script.stories.map((s, i) => ({ key: `story-${i}`, lines: s.lines.map((text, j) => ({ id: `story-${i}-${j}`, text })) })),
+    ...(script.deep_dive?.lines?.length ? [{ key: "deep", lines: script.deep_dive.lines.map((text, j) => ({ id: `deep-${j}`, text })) }] : []),
+    { key: "close", lines: script.closing.map((text, i) => ({ id: `close-${i}`, text })) },
+  ];
+  const voice = await synthesize(segments, wavDir);
 
-  const tl = buildTimeline(script, dur);
+  const tl = buildTimeline(script, voice);
   console.log(`Durata TG: ${tl.total.toFixed(1)}s`);
 
   const anchorSrc = `data:image/jpeg;base64,${fs.readFileSync(ANCHOR_IMG).toString("base64")}`;
@@ -268,7 +352,7 @@ async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const videoOnly = path.join(work, "video.mp4");
   const audioPath = path.join(work, "audio.m4a");
-  buildAudio(tl, wavDir, audioPath, work);
+  buildAudio(tl, audioPath, work);
   await renderFrames(html, tl, videoOnly, path.join(OUT_DIR, "cover.jpg"));
 
   const finalPath = path.join(OUT_DIR, "tg.mp4");

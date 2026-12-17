@@ -63,6 +63,9 @@ jobs:
       - name: Genera il TG
         env:
           PAYLOAD: ${{ github.event.client_payload && toJson(github.event.client_payload) || inputs.payload }}
+          # Voce Sulafat di Gemini (la stessa degli audio del blog). Se il
+          # secret manca o Gemini non risponde, il TG usa Piper (gratis, offline).
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -z "$PAYLOAD" ] || [ "$PAYLOAD" = "null" ]; then
             node tg/render-tg.js tg/sample-payload.json

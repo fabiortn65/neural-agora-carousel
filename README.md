@@ -48,9 +48,12 @@ pronta per Instagram/Facebook/YouTube).
 - **Conduttrice**: "Aurora Neri", personaggio inventato generato una volta con
   Cloudinary (FLUX) → `tg/assets/presenter.jpg`. Per ora immagine animata
   (zoom lento + respiro), senza labiale.
-- **Voce**: Piper (open source, offline) con la voce italiana "Paola";
-  ogni frase è sintetizzata a parte, così sottotitoli e grafica sono
-  sincronizzati alla voce.
+- **Voce**: Gemini TTS con la voce **Sulafat**, la stessa degli audio degli
+  articoli del blog (serve il secret `GEMINI_API_KEY` nel repo: Settings →
+  Secrets and variables → Actions). Una chiamata per blocco; i tempi delle frasi
+  per sottotitoli e grafica sono stimati in proporzione al testo. Se il secret
+  manca o Gemini fallisce, ripiego automatico su Piper (open source, offline,
+  voce "Paola", sincronizzazione esatta frase per frase).
 - **Grafica**: HTML/CSS fotografato fotogramma per fotogramma con Playwright
   (`tg/templates-tg.js`), montaggio e mix audio con ffmpeg; stessa musica del reel.
 - **Struttura**: sigla → conduttrice con i titoli → servizi (foto Ken Burns +
