@@ -1,0 +1,66 @@
+{
+  "date": "17 dicembre 2026",
+  "anchor": { "name": "Aurora Neri", "role": "Conduce il TG Agorà" },
+  "intro": [
+    "Buonasera e benvenuti al TG Agorà, le notizie di Neural Agorà sull'intelligenza artificiale.",
+    "Ecco i titoli di oggi."
+  ],
+  "stories": [
+    {
+      "title": "OpenAI lancia Skydive: ChatGPT controlla il computer con la voce",
+      "category": "AI",
+      "image": "https://neuralagora.com/content/images/2026/12/image-15.jpeg",
+      "source": "neuralagora.com",
+      "headline": "OpenAI presenta Skydive: ChatGPT ora può usare il computer, a comando vocale.",
+      "lines": [
+        "Con il sistema Skydive, OpenAI permette a ChatGPT di manovrare lo schermo e le applicazioni desktop su macOS.",
+        "Basta dare le istruzioni a voce: l'assistente le esegue in tempo reale."
+      ]
+    },
+    {
+      "title": "FNM testa la navetta autonoma ADone a Milano Fiorenza",
+      "category": "Guida autonoma",
+      "image": "https://neuralagora.com/content/images/2026/12/image-14.jpeg",
+      "source": "neuralagora.com",
+      "headline": "A Milano arriva la navetta senza conducente: FNM avvia la sperimentazione.",
+      "lines": [
+        "Da gennaio 2027, FNM avvia dodici mesi di sperimentazione con la navetta elettrica autonoma ADone.",
+        "Il test si svolgerà nel polo Trenord di Milano Fiorenza, per studiare la mobilità senza conducente."
+      ]
+    },
+    {
+      "title": "Anthropic ammette: l'AI resta una scatola nera imprevedibile",
+      "category": "AI",
+      "image": "https://neuralagora.com/content/images/2026/12/image-13.jpeg",
+      "source": "neuralagora.com",
+      "headline": "Anthropic ammette: l'intelligenza artificiale resta una scatola nera.",
+      "lines": [
+        "Intervistato dalla CBS, Dario Amodei ha ammesso che l'azienda non conosce fino in fondo i meccanismi interni dei propri modelli.",
+        "E stima il rischio di estinzione umana legato all'intelligenza artificiale sotto il dieci per cento."
+      ]
+    }
+  ],
+  "deep_dive": {
+    "title": "Un articolo scritto dall'IA va sempre segnalato a chi legge?",
+    "image": "https://res.cloudinary.com/uuyntv8e/image/upload/v1797318671/kbuhiidozar9nrq9rxsl.jpg",
+    "source": "blog.neuralagora.com",
+    "lines": [
+      "E ora l'approfondimento, dal blog di Neural Agorà.",
+      "Un articolo scritto con l'intelligenza artificiale va sempre segnalato a chi legge?",
+      "Nelle redazioni, usare i modelli generativi per riassumere i lanci d'agenzia, tradurre o scrivere bozze è ormai una prassi consolidata.",
+      "Alcune testate lo dichiarano sempre, con etichette esplicite. Altre no, se il pezzo è stato supervisionato da un redattore.",
+      "Le linee guida deontologiche e le norme europee spingono verso la trasparenza, quando un contenuto sintetico rischia di essere scambiato per lavoro umano.",
+      "In gioco c'è il patto di fiducia con chi legge.",
+      "E a proposito di trasparenza: anche questo telegiornale è realizzato con l'intelligenza artificiale."
+    ],
+    "points": [
+      { "text": "Le redazioni usano già l'IA per riassunti, traduzioni e bozze", "at_line": 2 },
+      { "text": "Alcune testate lo dichiarano sempre, altre no", "at_line": 3 },
+      { "text": "Le norme europee spingono verso la trasparenza", "at_line": 4 }
+    ]
+  },
+  "closing": [
+    "Per oggi è tutto. Trovate tutti gli articoli su neuralagora punto com.",
+    "Grazie per averci seguito, e a domani."
+  ]
+}

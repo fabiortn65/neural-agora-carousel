@@ -38,6 +38,31 @@ su **Instagram Neural Agorà + Instagram Fabio Ratini** (stesso file, 2 account)
 Facebook non permette la pubblicazione automatica sui profili). Ogni destinazione ha un
 suo `onerror` che manda un'email di alert e lascia proseguire le altre.
 
+## TG Agorà — telegiornale IA (pilota, costo zero)
+
+Cartella `tg/`, workflow `.github/workflows/tg.yml` (evento `repository_dispatch`
+di tipo `tg`, oppure "Run workflow" a mano). Genera `docs/tg/tg.mp4` (verticale
+1080×1920, ~2 minuti), `docs/tg/cover.jpg` e `docs/tg/manifest.json` (URL + didascalia
+pronta per Instagram/Facebook/YouTube).
+
+- **Conduttrice**: "Aurora Neri", personaggio inventato generato una volta con
+  Cloudinary (FLUX) → `tg/assets/presenter.jpg`. Per ora immagine animata
+  (zoom lento + respiro), senza labiale.
+- **Voce**: Piper (open source, offline) con la voce italiana "Paola";
+  ogni frase è sintetizzata a parte, così sottotitoli e grafica sono
+  sincronizzati alla voce.
+- **Grafica**: HTML/CSS fotografato fotogramma per fotogramma con Playwright
+  (`tg/templates-tg.js`), montaggio e mix audio con ffmpeg; stessa musica del reel.
+- **Struttura**: sigla → conduttrice con i titoli → servizi (foto Ken Burns +
+  sottotitoli) → l'approfondimento (3 punti chiave) → saluti → cartello finale.
+  Ticker "IN BREVE" e marchio "Realizzato con IA" sempre a schermo.
+- **Copione**: lo scrive Gemini in Make con il prompt `tg/PROMPT-GEMINI.md`;
+  formato di esempio in `tg/sample-payload.json`. Accetta anche il payload del
+  carosello giornaliero (`ghost_*`/`blogger_*`) e costruisce un copione semplice.
+
+Prova in locale: `pip install piper-tts==1.9.2`, scarica la voce in `tg/voices/`
+(vedi il workflow), poi `node tg/render-tg.js tg/sample-payload.json`.
+
 ## Come funziona
 
 1. Make (lo scenario giornaliero) prende l'ultimo post da Ghost e da Blogger.

@@ -1,0 +1,80 @@
+name: TG Agorà (telegiornale IA)
+
+# Innescato da Make con un repository_dispatch di tipo "tg" (client_payload =
+# copione scritto da Gemini, vedi tg/render-tg.js e tg/sample-payload.json),
+# oppure a mano da Actions > "Run workflow" (senza payload usa il copione di prova).
+on:
+  repository_dispatch:
+    types: [tg]
+  workflow_dispatch:
+    inputs:
+      payload:
+        description: "Copione JSON (vuoto = tg/sample-payload.json)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-docs
+  cancel-in-progress: false
+
+jobs:
+  tg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: npm install
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Installa ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Installa Piper (sintesi vocale open source, gratuita)
+        run: pip install piper-tts==1.9.2
+
+      - name: Cache voce italiana
+        id: voice-cache
+        uses: actions/cache@v4
+        with:
+          path: tg/voices
+          key: piper-it_IT-paola-medium-v1
+
+      - name: Scarica voce italiana (Paola)
+        if: steps.voice-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p tg/voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main/it/it_IT/paola/medium
+          curl -sSL --fail -o tg/voices/it_IT-paola-medium.onnx "$base/it_IT-paola-medium.onnx"
+          curl -sSL --fail -o tg/voices/it_IT-paola-medium.onnx.json "$base/it_IT-paola-medium.onnx.json"
+
+      - name: Genera il TG
+        env:
+          PAYLOAD: ${{ github.event.client_payload && toJson(github.event.client_payload) || inputs.payload }}
+        run: |
+          if [ -z "$PAYLOAD" ] || [ "$PAYLOAD" = "null" ]; then
+            node tg/render-tg.js tg/sample-payload.json
+          else
+            node tg/render-tg.js
+          fi
+
+      - name: Pubblica su GitHub Pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/tg
+          git diff --staged --quiet && exit 0
+          git commit -m "Aggiorna TG Agorà [skip ci]"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
